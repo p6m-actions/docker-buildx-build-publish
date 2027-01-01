@@ -1,5 +1,5 @@
 name: "Docker Buildx Build Publish"
-description: "Generic Docker buildx action for building and publishing multi-platform Docker images"
+description: "Builds and publishes a Docker image with Buildx, for an application in any language"
 author: "Jimmie Fulton <jimmie.fulton@gmail.com>"
 
 # Define the inputs for this action
@@ -20,8 +20,9 @@ inputs:
     required: false
     default: "latest"
   registry:
-    description: "Container registry URL (required when push is true)"
+    description: "Container registry URL, optionally with path components. Without one, the image name is read as Docker reads it (Docker Hub, or a registry the name starts with)"
     required: false
+    default: ""
   push:
     description: "Whether to push the image to registry"
     required: false
@@ -80,13 +81,25 @@ outputs:
     description: "Build result metadata"
     value: ${{ steps.build.outputs.metadata }}
   image-uri:
-    description: "Full image URI with registry and tag"
-    value: ${{ steps.build.outputs.image-uri }}
+    description: "The image reference built and tagged: REGISTRY/IMAGE-NAME:IMAGE-TAG, or IMAGE-NAME:IMAGE-TAG without a registry"
+    value: ${{ steps.ref.outputs.image-uri }}
 
 # Define the runs configuration
 runs:
   using: "composite"
   steps:
+    # The reference is composed once, by scripts/image-ref.sh, and used both as the build's tag and
+    # as the image-uri output; see docs/design/image-reference.md. Inputs reach the script as
+    # environment variables, never interpolated into it.
+    - name: Compose image reference
+      id: ref
+      shell: bash
+      env:
+        INPUT_IMAGE_NAME: ${{ inputs.image-name }}
+        INPUT_IMAGE_TAG: ${{ inputs.image-tag }}
+        INPUT_REGISTRY: ${{ inputs.registry }}
+      run: bash "${GITHUB_ACTION_PATH}/scripts/image-ref.sh"
+
     - name: Set up Docker Buildx
       if: ${{ inputs.skip-setup != 'true' }}
       uses: docker/setup-buildx-action@v4
@@ -99,7 +112,7 @@ runs:
         file: ${{ inputs.dockerfile-path }}
         push: ${{ inputs.push }}
         load: ${{ inputs.load }}
-        tags: ${{ inputs.registry && format('{0}/{1}:{2}', inputs.registry, inputs.image-name, inputs.image-tag) || format('{0}:{1}', inputs.image-name, inputs.image-tag) }}
+        tags: ${{ steps.ref.outputs.image-uri }}
         build-args: ${{ inputs.build-args }}
         platforms: ${{ inputs.platforms }}
         secrets: ${{ inputs.secrets }}
@@ -109,15 +122,6 @@ runs:
         cache-from: ${{ inputs.cache-from }}
         cache-to: ${{ inputs.cache-to }}
         builder: ${{ inputs.builder-name }}
-
-    - name: Set image URI output
-      shell: bash
-      run: |
-        if [ -n "${{ inputs.registry }}" ]; then
-          echo "image-uri=${{ inputs.registry }}/${{ inputs.image-name }}:${{ inputs.image-tag }}" >> $GITHUB_OUTPUT
-        else
-          echo "image-uri=${{ inputs.image-name }}:${{ inputs.image-tag }}" >> $GITHUB_OUTPUT
-        fi
 
 # Define the branding for the action in the GitHub Marketplace
 branding:
