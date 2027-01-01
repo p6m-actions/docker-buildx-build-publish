@@ -23,7 +23,15 @@ registry is dropped, so `ghcr.io/acme/` and `ghcr.io/acme` give the same referen
 Without a `registry`, the reference is `IMAGE-NAME:IMAGE-TAG`.
 
 <!-- claim: default-tag -->
-Without an `image-tag`, the tag is `latest`.
+A caller that omits `image-tag` gets the tag `latest`: `action.yml` declares `latest` as the
+input's default, and the script reads an unset `INPUT_IMAGE_TAG` the same way.
+
+<!-- claim: empty-tag-refused -->
+An `image-tag` the caller passes but that is empty fails the step, naming `image-tag`, instead of
+falling back to `latest`. An empty tag almost always comes from an expression that evaluated empty,
+such as a step output that was never set, and pushing `latest` in its place would overwrite a
+mutable tag behind a green job. The error says so and asks for a non-empty tag or a fallback in the
+expression (`steps.x.outputs.version || 'latest'`), or for the input to be left out.
 
 ## Refusals
 
@@ -88,4 +96,5 @@ Every input of `dotnet-docker-publish@v1` is an input here with the same name an
 `skip-setup: true`, which defaults to `false`, as `dotnet-docker-publish` always sets it up. Its
 outputs, `image-digest`, `image-metadata` and `image-uri`, are outputs here with the same meaning,
 and `image-uri` comes from the same composition, so a caller gets the same reference from either
-action.
+action. The one difference is deliberate: an explicitly empty `image-tag`, which
+`dotnet-docker-publish` pushes as `latest`, is refused here (claim `empty-tag-refused`).

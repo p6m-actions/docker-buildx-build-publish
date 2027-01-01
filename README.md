@@ -62,6 +62,10 @@ The action checks the reference before it builds anything, and accepts what Dock
   that holds a `.` or `:`, is `localhost`, starts with `[`, or holds an uppercase letter, such as
   `localhost:5000/app` or `MyHost/app`.
 - An `image-tag` is up to 128 letters, digits, `_`, `.` or `-`, not starting with `.` or `-`.
+- If you leave `image-tag` out, the tag is `latest`. An `image-tag` that you pass but that is
+  empty, such as a step output that was never set, fails the step instead of pushing `latest`.
+  Give the expression a fallback (`${{ steps.x.outputs.version || 'latest' }}`) if `latest` is
+  what you want.
 
 Anything else fails the step with an error that names the input.
 
@@ -99,6 +103,12 @@ Keep the `with:` block as it is. The two actions behave the same for every input
 
 No default differs, so a migrating caller doesn't need to pass any new input. The proofs hold this
 interface to `dotnet-docker-publish@v1`'s, input by input.
+
+One behavior differs, on purpose. If the value you pass as `image-tag` is empty, this action fails
+the step, where `dotnet-docker-publish` pushed the image as `latest`. This usually happens with a
+tag taken from a step output, such as `${{ steps.cut-tag.outputs.version }}`, when that step set
+nothing. If you want `latest` in that case, say so in the expression:
+`${{ steps.cut-tag.outputs.version || 'latest' }}`.
 
 ## Examples
 

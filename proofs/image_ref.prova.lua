@@ -59,9 +59,23 @@ prova.test("without a registry, just name and tag", opts({ D .. "without-registr
   t:expect(compose(t, { INPUT_IMAGE_NAME = "app", INPUT_IMAGE_TAG = "2.0.0", INPUT_REGISTRY = "" }).uri):equals("app:2.0.0")
 end)
 
-prova.test("the tag defaults to latest", opts({ D .. "default-tag" }), function(t)
-  t:expect(compose(t, { INPUT_IMAGE_NAME = "app" }).uri):equals("app:latest")
-  t:expect(compose(t, { INPUT_IMAGE_NAME = "app", INPUT_IMAGE_TAG = "" }).uri):equals("app:latest")
+prova.test("an omitted tag is latest", opts({ D .. "default-tag" }), function(t)
+  -- Omitted at the script: INPUT_IMAGE_TAG unset.
+  local r = compose(t, { INPUT_IMAGE_NAME = "app" })
+  t:expect(r.code, r.log):equals(0)
+  t:expect(r.uri):equals("app:latest")
+  -- Omitted at the action: the input's declared default is what reaches the script.
+  local a = action()
+  t:expect(a.inputs["image-tag"].default, "image-tag's default"):equals("latest")
+end)
+
+prova.test("an explicitly empty tag is refused, not replaced by latest", opts({ D .. "empty-tag-refused" }), function(t)
+  local r = compose(t, { INPUT_IMAGE_NAME = "app", INPUT_IMAGE_TAG = "", INPUT_REGISTRY = "ghcr.io/acme" })
+  t:expect(r.code, r.log):equals(1)
+  t:expect(r.uri, "no reference is written"):is_nil()
+  t:expect(r.log):contains("image-tag is empty")
+  t:expect(r.log, "names the likely cause"):contains("step output")
+  t:expect(r.log, "says how to fix it"):contains("|| 'latest'")
 end)
 
 -- ── refusals ─────────────────────────────────────────────────────────────────────────────────

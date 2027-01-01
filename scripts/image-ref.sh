@@ -7,7 +7,7 @@
 # Inputs arrive as environment variables, never interpolated into the script:
 #
 #   INPUT_IMAGE_NAME   required
-#   INPUT_IMAGE_TAG    default "latest"
+#   INPUT_IMAGE_TAG    "latest" when unset; set but empty is refused
 #   INPUT_REGISTRY     optional; a trailing "/" is dropped
 #
 # Writes `image-uri` to $GITHUB_OUTPUT. action.yml hands that one value to docker/build-push-action
@@ -17,7 +17,9 @@
 set -euo pipefail
 
 name="${INPUT_IMAGE_NAME:-}"
-tag="${INPUT_IMAGE_TAG:-latest}"
+# Unset means omitted (action.yml's own default is "latest" too); set but empty means the caller
+# passed a tag that evaluated empty, which is refused below rather than pushed as latest.
+tag="${INPUT_IMAGE_TAG-latest}"
 registry="${INPUT_REGISTRY:-}"
 registry="${registry%/}"
 output="${GITHUB_OUTPUT:-/dev/null}"
@@ -26,6 +28,8 @@ fail() { echo "Error: $*" >&2; exit 1; }
 hub=""
 
 [ -n "$name" ] || fail "image-name is required."
+[ -n "$tag" ] ||
+  fail "image-tag is empty. The caller passed an image-tag that evaluated to nothing, most likely a step output that was never set (check the step that should produce it). Pass a non-empty tag, add a fallback in the expression (\${{ steps.x.outputs.version || 'latest' }}), or leave image-tag out to get 'latest'."
 
 # Docker's reference grammar (distribution/reference): a repository path is lowercase components
 # of [a-z0-9] joined by '.', '_', '__' or '-', separated by '/'. It may start with a registry
